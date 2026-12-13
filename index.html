@@ -1,0 +1,484 @@
+<!doctype html>
+<html lang="zh-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<title>實景三維測繪事務所網站提案</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: 測量圖紙感的單欄提案；插圖全部用 canvas 畫成等高線、點雲、航線格網，控制點標靶當唯一裝飾符號 */
+:root{
+  --bg:#f3f5f4; --surface:#ffffff; --ink:#15231f; --muted:#52615c; --line:#cfd8d4;
+  --accent:#c2410c; --accent-soft:#fbe6da; --teal:#0f5e57; --teal-soft:#dcecea;
+  --tint-a:#e7f0ee; --tint-b:#f6ece3; --tint-c:#eceef6; --tint-d:#f1f3e4;
+  --plot-bg:#0f1a17; --plot-line:#3f6f66; --plot-hi:#f97316; --plot-pt:#9fd6cc;
+  --font-body:"Noto Sans TC","PingFang TC","Microsoft JhengHei",system-ui,sans-serif;
+  --font-mono:"IBM Plex Mono",ui-monospace,"SFMono-Regular",Menlo,monospace;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#0f1715; --surface:#16211e; --ink:#e6eeeb; --muted:#9fb0aa; --line:#2b3a36;
+  --accent:#fb923c; --accent-soft:#3a2416; --teal:#5fc4b8; --teal-soft:#16302c;
+  --tint-a:#172a26; --tint-b:#2a221b; --tint-c:#1c1f2b; --tint-d:#22261a;
+  --plot-bg:#0a1210; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#0f1715; --surface:#16211e; --ink:#e6eeeb; --muted:#9fb0aa; --line:#2b3a36;
+  --accent:#fb923c; --accent-soft:#3a2416; --teal:#5fc4b8; --teal-soft:#16302c;
+  --tint-a:#172a26; --tint-b:#2a221b; --tint-c:#1c1f2b; --tint-d:#22261a;
+  --plot-bg:#0a1210; color-scheme:dark}
+
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--ink);font-family:var(--font-body);font-size:16px;line-height:1.75;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1080px;margin:0 auto;display:grid;gap:96px;padding-block:48px 96px}
+h1,h2,h3{text-wrap:balance;margin:0;line-height:1.3}
+h1{font-size:clamp(1.9rem,4.2vw,2.9rem);font-weight:900;letter-spacing:.01em}
+h2{font-size:clamp(1.5rem,3vw,2.1rem);font-weight:900}
+h3{font-size:1.15rem;font-weight:700}
+p{margin:0}
+a{color:var(--teal);text-underline-offset:3px}
+.mono{font-family:var(--font-mono);font-size:.82rem;letter-spacing:.02em}
+.eyebrow{display:flex;align-items:center;gap:10px;font-family:var(--font-mono);font-size:.78rem;letter-spacing:.12em;text-transform:uppercase;color:var(--accent);font-weight:500}
+.target{width:18px;height:18px;flex:none;border-radius:50%;border:2px solid currentColor;
+  background:conic-gradient(currentColor 0 25%,transparent 0 50%,currentColor 0 75%,transparent 0)}
+.lead{font-size:1.1rem;color:var(--muted);max-width:62ch}
+section{display:grid;gap:28px;min-width:0}
+.sec-head{display:grid;gap:12px}
+
+canvas.plot{display:block;width:100%;height:auto;background:var(--plot-bg);border-radius:6px}
+
+/* hero */
+.hero{display:grid;grid-template-columns:1.05fr 1fr;gap:40px;align-items:center}
+.hero-text{display:grid;gap:20px;min-width:0}
+.hero h1 em{font-style:normal;color:var(--accent)}
+.meta{display:flex;flex-wrap:wrap;gap:8px 20px;color:var(--muted)}
+.hero-fig{margin:0;position:relative}
+.coord{position:absolute;left:12px;bottom:12px;background:rgba(10,16,14,.78);color:#f1f5f3;padding:6px 10px;border-radius:4px}
+.thesis{background:var(--surface);border:1px solid var(--line);border-left:4px solid var(--accent);padding:18px 20px;border-radius:4px;font-size:1.08rem;font-weight:500}
+
+/* diagnosis */
+.diag{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px}
+.diag-item{background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:16px 18px;display:grid;gap:6px;min-width:0}
+.diag-item .now{color:var(--muted);font-size:.92rem}
+.diag-item .fix{font-weight:700}
+.diag-item .fix::before{content:"→ ";color:var(--accent)}
+
+/* services */
+.svc{display:grid;grid-template-columns:repeat(2,1fr);gap:16px}
+.svc-card{border-radius:8px;border:1px solid var(--line);overflow:hidden;display:grid;grid-template-rows:auto 1fr;min-width:0}
+.svc-card canvas{border-radius:0}
+.svc-body{padding:18px 20px;display:grid;gap:8px;align-content:start}
+.svc-card:nth-child(1) .svc-body{background:var(--tint-b)}
+.svc-card:nth-child(2) .svc-body{background:var(--tint-a)}
+.svc-card:nth-child(3) .svc-body{background:var(--tint-c)}
+.svc-card:nth-child(4) .svc-body{background:var(--tint-d)}
+.svc-body .tag{justify-self:start;padding:1px 10px;border-radius:999px;font-size:.78rem;font-weight:700;background:var(--surface);color:var(--accent)}
+.svc-body p{color:var(--muted);font-size:.94rem}
+.svc-body .from{font-size:.8rem;color:var(--muted)}
+
+/* tables */
+.table-wrap{overflow-x:auto;border:1px solid var(--line);border-radius:6px;background:var(--surface)}
+table{border-collapse:collapse;width:100%;min-width:640px;font-size:.94rem}
+th,td{text-align:left;padding:12px 16px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:.8rem;letter-spacing:.06em;color:var(--muted);font-weight:500;background:var(--bg)}
+tr:last-child td{border-bottom:0}
+.chip{display:inline-block;padding:1px 10px;border-radius:999px;font-size:.8rem;font-weight:700;white-space:nowrap}
+.chip.main{background:var(--accent);color:#1a0d05}
+.chip.sub{background:var(--teal-soft);color:var(--teal)}
+.chip.face{background:var(--tint-b);color:var(--accent)}
+
+.pos{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.pos-card{border-radius:6px;padding:20px;display:grid;gap:8px;border:1px solid var(--line)}
+.pos-card:nth-child(1){background:var(--tint-a)}
+.pos-card:nth-child(2){background:var(--tint-b)}
+.pos-card h3{font-size:1rem}
+.pos-card p{color:var(--muted);font-size:.95rem}
+
+/* reference sites */
+.refs{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.ref{background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:16px 18px;display:grid;gap:6px;align-content:start;min-width:0}
+.ref .take{font-size:.92rem}
+.ref .take::before{content:"借用 ";color:var(--teal);font-weight:700}
+.ref .gap{font-size:.88rem;color:var(--muted)}
+.ref .gap::before{content:"缺點 ";color:var(--accent);font-weight:700}
+
+/* sitemap */
+.tree{background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:28px 20px;overflow-x:auto}
+.tree-inner{min-width:680px;display:grid;justify-items:center}
+.node{border:1.5px solid var(--line);border-radius:6px;padding:10px 14px;background:var(--bg);text-align:center;font-weight:700;font-size:.95rem}
+.node.root{border-color:var(--accent);background:var(--accent-soft);padding:12px 28px}
+.node small{display:block;font-weight:400;color:var(--muted);font-size:.78rem}
+.stem{width:1.5px;height:20px;background:var(--line)}
+.branches{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;width:100%;position:relative;padding-top:20px}
+.branches::before{content:"";position:absolute;top:0;left:12.5%;right:12.5%;height:1.5px;background:var(--line)}
+.branch{display:grid;gap:8px;align-content:start;position:relative}
+.branch::before{content:"";position:absolute;top:-20px;left:50%;width:1.5px;height:20px;background:var(--line)}
+.leaf{border:1px dashed var(--line);border-radius:6px;padding:8px 10px;font-size:.86rem;text-align:center;background:var(--surface)}
+
+/* wireframe */
+.wire-grid{display:grid;grid-template-columns:1fr 1fr;gap:20px;align-items:start}
+.browser{border:1px solid var(--line);border-radius:8px;background:var(--surface);overflow:hidden;min-width:0}
+.bar{display:flex;gap:6px;align-items:center;padding:8px 12px;border-bottom:1px solid var(--line);background:var(--bg)}
+.bar i{width:9px;height:9px;border-radius:50%;background:var(--line)}
+.bar span{margin-left:8px;color:var(--muted)}
+.wf{display:grid;gap:10px;padding:14px}
+.wf-nav{display:flex;justify-content:space-between;align-items:center;font-size:.78rem;color:var(--muted);gap:8px;flex-wrap:wrap}
+.wf-nav b{color:var(--ink)}
+.wf-hero{position:relative}
+.wf-hero div{position:absolute;inset:auto 14px 14px 14px;color:#fff;display:grid;gap:6px}
+.wf-hero strong{font-size:1.05rem;line-height:1.35}
+.wf-btn{justify-self:start;background:#f97316;color:#1a0d05;font-size:.75rem;font-weight:700;padding:4px 10px;border-radius:3px}
+.wf-row{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.wf-row div{border-radius:3px;padding:8px 6px;font-size:.72rem;font-weight:700;text-align:center}
+.t-a{background:var(--tint-a);color:var(--teal)}
+.t-b{background:var(--tint-b);color:var(--accent)}
+.t-c{background:var(--tint-c);color:var(--ink)}
+.t-d{background:var(--tint-d);color:var(--ink)}
+.ph{border:1px dashed var(--line);border-radius:3px;aspect-ratio:4/3;display:grid;place-items:center;font-size:.7rem;color:var(--muted);text-align:center;padding:4px;background:var(--bg)}
+.wf-cases{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.wf-label{font-family:var(--font-mono);font-size:.7rem;color:var(--muted)}
+.wf-steps{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.wf-steps div{border:1px solid var(--line);border-radius:3px;padding:6px;font-size:.72rem;text-align:center}
+.wf-cta{background:var(--teal);color:#fff;border-radius:4px;padding:10px;text-align:center;font-size:.8rem;font-weight:700}
+.case-body{padding:16px;display:grid;gap:12px}
+.spec{display:grid;grid-template-columns:auto 1fr;gap:6px 16px;margin:0;font-size:.88rem}
+.spec dt{color:var(--muted)}
+.spec dd{margin:0;min-width:0}
+.viewer{display:flex;align-items:center;gap:10px;border:1px dashed var(--accent);border-radius:4px;padding:10px 12px;font-size:.85rem;color:var(--accent);font-weight:700}
+.todo{color:var(--accent);font-weight:700}
+
+/* brand transition */
+.trans{display:grid;grid-template-columns:1fr auto 1fr;gap:16px;align-items:stretch}
+.stage{background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:20px;display:grid;gap:12px;align-content:start}
+.stage .mono{color:var(--muted)}
+.stage dl{display:grid;grid-template-columns:auto 1fr;gap:8px 14px;margin:0;font-size:.92rem}
+.stage dt{color:var(--muted)}
+.stage dd{margin:0}
+.keep{color:var(--teal);font-weight:700}
+.change{color:var(--accent);font-weight:700}
+.arrow{display:grid;place-items:center;color:var(--accent);font-size:1.6rem}
+
+.two{display:grid;grid-template-columns:1fr 1fr;gap:32px;align-items:start}
+.col{display:grid;gap:12px;min-width:0}
+.check{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.check li{display:grid;grid-template-columns:20px 1fr;gap:10px;background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:10px 14px;font-size:.94rem}
+.check li::before{content:"";width:16px;height:16px;margin-top:5px;border:1.5px solid var(--muted);border-radius:3px}
+.steps{list-style:none;margin:0;padding:0;display:grid;counter-reset:s}
+.steps li{display:grid;grid-template-columns:40px 1fr;gap:14px;padding-bottom:22px;position:relative;counter-increment:s}
+.steps li::before{content:counter(s);display:grid;place-items:center;width:32px;height:32px;border-radius:50%;background:var(--accent-soft);color:var(--accent);font-weight:900;font-family:var(--font-mono)}
+.steps li:not(:last-child)::after{content:"";position:absolute;left:15px;top:36px;bottom:4px;width:1.5px;background:var(--line)}
+.steps strong{display:block}
+.steps span{color:var(--muted);font-size:.93rem}
+footer{color:var(--muted);font-size:.85rem;border-top:1px solid var(--line);padding-top:20px}
+
+@media (max-width:860px){
+  .hero,.wire-grid,.two,.pos{grid-template-columns:1fr}
+  .refs{grid-template-columns:1fr}
+  .trans{grid-template-columns:1fr}
+  .arrow{transform:rotate(90deg)}
+  .wrap{gap:72px;padding-block:32px 72px}
+}
+@media (max-width:620px){.svc{grid-template-columns:1fr}}
+</style>
+<style>:root{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}body{margin:0}</style>
+</head>
+<body>
+
+<div class="wrap">
+
+  <header class="hero">
+    <div class="hero-text">
+      <div class="eyebrow"><span class="target"></span>品牌網站提案 · 第 1 版</div>
+      <h1>量得準的<em>實景三維</em>，<br>做成一個會接案的網站</h1>
+      <p class="lead">把無人機攝影測量與光達掃描的服務整理成一個品牌網站：先用事務所規格上線開始接案，架構一開始就照長期公司規格設計。</p>
+      <div class="meta mono"><span>提案日期 2026-12-13</span><span>範圍：定位 · Sitemap · 內容規劃</span></div>
+    </div>
+    <figure class="hero-fig" style="margin:0">
+      <canvas class="plot" data-mode="terrain" data-seed="7" width="1200" height="760" role="img" aria-label="示意圖：等高線地形上疊加無人機航線與控制點標靶"></canvas>
+      <figcaption class="coord mono">示意 · 等高線＋航拍航線＋控制點</figcaption>
+    </figure>
+  </header>
+
+  <div class="thesis">建議定位：用無人機與光達做出<strong>可以量測</strong>的 3D 模型，服務工程監測、設施巡檢、地形測繪與數位典藏。模型帶座標與精度，能拿來做工程判斷，而不只是好看。</div>
+
+  <section>
+    <div class="sec-head">
+      <div class="eyebrow"><span class="target"></span>現況診斷</div>
+      <h2>現在的 Google Sites 有內容，但還不能接案</h2>
+      <p class="lead">初稿有 4 頁（首頁、專業團隊、專業服務、聯絡）。最該先修的是詢價入口和名稱。</p>
+    </div>
+    <div class="diag">
+      <div class="diag-item"><span class="now">「合作洽詢」按鈕連到 google.com</span><span class="fix">改成詢價表單＋LINE</span></div>
+      <div class="diag-item"><span class="now">頁尾留著「[地址] [電話] [Email]」範本字</span><span class="fix">填入真實聯絡方式</span></div>
+      <div class="diag-item"><span class="now">寫「Co., Ltd.」，但目前是事務所</span><span class="fix">改用事務所正式名稱</span></div>
+      <div class="diag-item"><span class="now">營業時間晚上 6–10 點</span><span class="fix">改白天時段或「預約制」</span></div>
+      <div class="diag-item"><span class="now">服務照設備分類（攝影測量、無人機、光達、3D 列印）</span><span class="fix">改成照客戶用途分類</span></div>
+      <div class="diag-item"><span class="now">作品只有 3 張圖，沒寫用途、設備、交付物</span><span class="fix">每個案例用固定格式說明</span></div>
+    </div>
+  </section>
+
+  <section>
+    <div class="sec-head">
+      <div class="eyebrow"><span class="target"></span>服務重新分類</div>
+      <h2>從「用什麼設備」改成「幫客戶解決什麼」</h2>
+      <p class="lead">四類服務都來自現有網站已經列出的項目，只是換成客戶會搜尋、會理解的說法。</p>
+    </div>
+    <div class="svc">
+      <article class="svc-card">
+        <canvas class="plot" data-mode="compare" data-seed="3" width="800" height="380" role="img" aria-label="示意圖：兩期剖面線比對，標出位移量"></canvas>
+        <div class="svc-body"><span class="tag">主攻</span><h3>工程監測與防災</h3><p>施工進度紀錄、土方量體計算、災害前後比對。重點是量得出變化多少公尺。</p><span class="from">現有網站：工程施工監看、導線與水準測量</span></div>
+      </article>
+      <article class="svc-card">
+        <canvas class="plot" data-mode="grid" data-seed="5" width="800" height="380" role="img" aria-label="示意圖：太陽能板陣列的巡檢格網，標出異常位置"></canvas>
+        <div class="svc-body"><span class="tag">次要</span><h3>設施巡檢</h3><p>太陽能板、風機、儲能櫃與鋼構建物。異常位置可以回到模型上定位。</p><span class="from">現有網站：太陽能板、風機、儲能櫃、鋼構巡檢</span></div>
+      </article>
+      <article class="svc-card">
+        <canvas class="plot" data-mode="contour" data-seed="11" width="800" height="380" role="img" aria-label="示意圖：等高線地形圖"></canvas>
+        <div class="svc-body"><span class="tag">基本功</span><h3>地形測繪與製圖</h3><p>空拍製圖、地形圖、等高線、正射影像，提供規劃設計直接使用。</p><span class="from">現有網站：空中測繪製圖、近景攝影測量</span></div>
+      </article>
+      <article class="svc-card">
+        <canvas class="plot" data-mode="cloud" data-seed="9" width="800" height="380" role="img" aria-label="示意圖：建築物的點雲輪廓"></canvas>
+        <div class="svc-body"><span class="tag">品牌門面</span><h3>數位典藏</h3><p>古蹟、老建築、雕像的 3D 化。畫面最好看，適合放首頁吸引人。</p><span class="from">現有網站：古蹟掃描、嘉義東門派出所、蒜頭糖廠</span></div>
+      </article>
+    </div>
+  </section>
+
+  <section>
+    <div class="sec-head">
+      <div class="eyebrow"><span class="target"></span>定位與客群</div>
+      <h2>主攻工程顧問公司的外包，古蹟當門面</h2>
+    </div>
+    <div class="pos">
+      <div class="pos-card"><h3>跟一般 3D 建模接案者比</h3><p>有測量技師背景，模型帶座標與精度，能算體積、比對位移、出地形圖。</p></div>
+      <div class="pos-card"><h3>跟大型測量公司比</h3><p>規模小、反應快，從拍攝、建模到出圖一手包辦，溝通不用層層轉。</p></div>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>客群</th><th>需要的服務</th><th>案源特性</th><th>角色</th></tr></thead>
+        <tbody>
+          <tr><td>工程顧問公司、營造廠</td><td>施工監測、地形測繪、量體計算</td><td>合作順了會反覆發案；顧問公司接公部門標案後常需外包測繪</td><td><span class="chip main">主攻</span></td></tr>
+          <tr><td>設施業主（能源、廠房）</td><td>太陽能板、風機、儲能櫃、鋼構巡檢</td><td>定期巡檢可簽年約；太陽能巡檢競爭多、價格低</td><td><span class="chip sub">次要</span></td></tr>
+          <tr><td>建築師、古蹟修復單位</td><td>古蹟與老建築掃描、數位典藏</td><td>案量少，但畫面最吸睛</td><td><span class="chip face">品牌門面</span></td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="lead">先當顧問公司外包的原因：個人事務所直接投公部門標案，常卡在資格與實績門檻；先幫接到標案的顧問公司做測繪，實績累積得比較快。</p>
+  </section>
+
+  <section>
+    <div class="sec-head">
+      <div class="eyebrow"><span class="target"></span>同業參考</div>
+      <h2>台灣同業很少寫交付格式和精度，這就是差異化的空間</h2>
+    </div>
+    <div class="refs">
+      <div class="ref"><h3><a href="https://solidmemory.tw/">固態記憶</a></h3><span class="take">案例卡片標日期與掃描類型</span><span class="gap">沒有合作流程與報價方式</span></div>
+      <div class="ref"><h3><a href="https://www.yxsurvey.com.tw/">詠翔測量工程</a></h3><span class="take">測量、Scan to BIM、數位孿生串成一套；點雲可點開看 3D</span><span class="gap">沒有詢價表單</span></div>
+      <div class="ref"><h3><a href="https://www.strongco.com.tw/page_02_service.html">自強工程顧問</a></h3><span class="take">設備清單與政府客戶當信任背書</span><span class="gap">產品與服務混在一起</span></div>
+      <div class="ref"><h3><a href="https://www.chuanhwa.com.tw/">詮華國土測繪</a></h3><span class="take">正式顧問公司形象，服務分類清楚</span><span class="gap">大公司格局，不宜照抄</span></div>
+      <div class="ref"><h3><a href="https://www.cyark.org/">CyArk</a></h3><span class="take">3D 虛擬導覽做成獨立單元</span><span class="gap">非營利組織，沒有接案流程</span></div>
+      <div class="ref"><h3><a href="https://fiverr.com/sandra_logan4/convert-3d-laser-scanning-point-cloud">Fiverr 點雲轉 BIM 接案頁</a></h3><span class="take">寫清楚收哪些格式（E57、RCP）、交哪些格式（Revit、DWG、IFC）</span><span class="gap">平台頁面，沒有品牌感</span></div>
+    </div>
+  </section>
+
+  <section>
+    <div class="sec-head">
+      <div class="eyebrow"><span class="target"></span>網站架構</div>
+      <h2>導覽列 4 個項目，服務依用途分頁</h2>
+    </div>
+    <div class="tree" role="img" aria-label="網站架構：首頁下有服務、案例、關於、詢價四個主選單">
+      <div class="tree-inner">
+        <div class="node root">首頁<small>定位＋精選案例＋詢價</small></div>
+        <div class="stem"></div>
+        <div class="branches">
+          <div class="branch"><div class="node">服務</div><div class="leaf">工程監測與防災</div><div class="leaf">設施巡檢</div><div class="leaf">地形測繪與製圖</div><div class="leaf">數位典藏</div><div class="leaf">3D 列印與模型</div></div>
+          <div class="branch"><div class="node">案例</div><div class="leaf">依用途篩選</div><div class="leaf">單一案例頁<br><span class="mono">固定欄位＋3D</span></div></div>
+          <div class="branch"><div class="node">關於</div><div class="leaf">經歷與證照</div><div class="leaf">設備與軟體</div><div class="leaf">合作流程</div></div>
+          <div class="branch"><div class="node">詢價</div><div class="leaf">表單</div><div class="leaf">LINE</div><div class="leaf">電話</div></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="sec-head">
+      <div class="eyebrow"><span class="target"></span>頁面示意</div>
+      <h2>首頁 10 秒內講清楚「能量什麼、交什麼」</h2>
+      <p class="lead">左邊是首頁由上到下的區塊順序，右邊是每個案例頁共用的格式。虛線框是之後要放實際作品的位置。</p>
+    </div>
+    <div class="wire-grid">
+      <div class="browser" aria-label="首頁示意">
+        <div class="bar"><i></i><i></i><i></i><span class="mono">首頁</span></div>
+        <div class="wf">
+          <div class="wf-nav"><b>品牌名</b><span>服務 · 案例 · 關於 · 詢價</span></div>
+          <div class="wf-hero"><canvas class="plot" data-mode="cloud" data-seed="21" width="800" height="400" aria-hidden="true"></canvas><div><strong>可量測的實景三維<br>工程監測 · 巡檢 · 測繪 · 典藏</strong><span class="wf-btn">免費評估需求</span></div></div>
+          <span class="wf-label">01 四個服務入口</span>
+          <div class="wf-row"><div class="t-b">監測防災</div><div class="t-a">設施巡檢</div><div class="t-c">地形測繪</div><div class="t-d">數位典藏</div></div>
+          <span class="wf-label">02 精選案例（可旋轉 3D）</span>
+          <div class="wf-cases"><div class="ph">工程案例</div><div class="ph">巡檢案例</div><div class="ph">典藏案例</div></div>
+          <span class="wf-label">03 合作流程</span>
+          <div class="wf-steps"><div>需求評估</div><div>現場拍攝掃描</div><div>建模交付</div></div>
+          <div class="wf-cta">填表詢價 · 加 LINE</div>
+        </div>
+      </div>
+
+      <div class="browser" aria-label="案例頁示意">
+        <div class="bar"><i></i><i></i><i></i><span class="mono">案例／嘉義東門派出所</span></div>
+        <canvas class="plot" data-mode="cloud" data-seed="4" width="800" height="400" style="border-radius:0" role="img" aria-label="示意圖：建築點雲"></canvas>
+        <div class="case-body">
+          <h3>嘉義市古蹟東門派出所 3D 建模</h3>
+          <dl class="spec">
+            <dt>用途</dt><dd>古蹟數位典藏</dd>
+            <dt>地點</dt><dd>嘉義市</dd>
+            <dt>設備</dt><dd><span class="todo">待補</span></dd>
+            <dt>精度</dt><dd><span class="todo">待補</span></dd>
+            <dt>交付</dt><dd class="mono">例：點雲 LAS／E57 · 模型 OBJ · 立面圖 DWG</dd>
+          </dl>
+          <div class="viewer"><span class="target"></span>這裡嵌入可旋轉的 3D 模型（Sketchfab）</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="sec-head">
+      <div class="eyebrow"><span class="target"></span>名稱與網域</div>
+      <h2>品牌名和網址現在定好，升格公司時只換一行</h2>
+      <p class="lead">品牌名（Logo、網址、Email）與法定名稱（頁尾、報價單）分開。從事務所升格成公司時，網址與內容都不變，搜尋排名也會保留。</p>
+    </div>
+    <div class="trans">
+      <div class="stage">
+        <span class="mono">現在 · 事務所階段</span>
+        <dl>
+          <dt>品牌名</dt><dd class="keep">○○ 實景測繪</dd>
+          <dt>網址</dt><dd class="keep mono">品牌名.com 或 .tw</dd>
+          <dt>Email</dt><dd class="keep mono">service@品牌網域</dd>
+          <dt>頁尾</dt><dd>○○測量技師事務所</dd>
+        </dl>
+      </div>
+      <div class="arrow" aria-hidden="true">→</div>
+      <div class="stage">
+        <span class="mono">之後 · 公司階段</span>
+        <dl>
+          <dt>品牌名</dt><dd class="keep">不變</dd>
+          <dt>網址</dt><dd class="keep">不變，另補 .com.tw 轉址</dd>
+          <dt>Email</dt><dd class="keep">不變</dd>
+          <dt>頁尾</dt><dd class="change">改成○○有限公司</dd>
+        </dl>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="sec-head">
+      <div class="eyebrow"><span class="target"></span>下一步</div>
+      <h2>先確認素材，再分 5 步上線</h2>
+    </div>
+    <div class="two">
+      <div class="col">
+        <h3>要請你提供的資料</h3>
+        <ul class="check">
+          <li>可以公開的作品清單與照片原始檔</li>
+          <li>測量技師證書字號、無人機操作證等級（網站只寫確定拿到的）</li>
+          <li>品牌名 3 個候選，並查網域與商標</li>
+          <li>事務所正式名稱、地址、統編</li>
+          <li>每個精選案例的設備、精度與交付格式</li>
+          <li>可公開的 3D 模型檔</li>
+          <li>現場作業的個人工作照 1–2 張</li>
+        </ul>
+      </div>
+      <div class="col">
+        <h3>進行方式</h3>
+        <ol class="steps">
+          <li><div><strong>訪談與定位</strong><span>確認主攻客群、品牌名候選、可公開的作品</span></div></li>
+          <li><div><strong>提案確認</strong><span>定案 Sitemap、首頁文案方向、視覺風格</span></div></li>
+          <li><div><strong>第一版上線</strong><span>首頁、服務頁、3 個精選案例、關於、詢價；送 Google 與 Bing 收錄</span></div></li>
+          <li><div><strong>持續補案例</strong><span>每月補 1–2 個案例，附 3D 模型</span></div></li>
+          <li><div><strong>升格公司</strong><span>改頁尾法定名稱、加 .com.tw 轉址、更新名片</span></div></li>
+        </ol>
+      </div>
+    </div>
+  </section>
+
+  <footer>本提案的服務與案例名稱取自<a href="https://sites.google.com/view/jimhao/%E9%A6%96%E9%A0%81">現有公開網站</a>。插圖皆為示意，正式網站使用實際作品。</footer>
+</div>
+
+<script>
+(function(){
+  function rng(seed){let s=seed>>>0||1;return()=>((s=Math.imul(s^s>>>15,1|s)+0x6D2B79F5|0,((s^s>>>7)>>>0)%100000)/100000);}
+  function css(n){return getComputedStyle(document.documentElement).getPropertyValue(n).trim();}
+  function field(r){const k=[];for(let i=0;i<5;i++)k.push({x:r(),y:r(),a:.4+r()*.8,s:.12+r()*.25});return(x,y)=>{let v=0;for(const b of k){const dx=x-b.x,dy=y-b.y;v+=b.a*Math.exp(-(dx*dx+dy*dy)/(2*b.s*b.s));}return v+.15*Math.sin(x*6+y*3);};}
+  function contours(ctx,W,H,f,levels,color,width){
+    const N=90,M=Math.round(N*H/W),gx=W/N,gy=H/M;ctx.strokeStyle=color;ctx.lineWidth=width;
+    for(const L of levels){ctx.beginPath();
+      for(let i=0;i<N;i++)for(let j=0;j<M;j++){
+        const x0=i/N,y0=j/M,x1=(i+1)/N,y1=(j+1)/M;const a=f(x0,y0),b=f(x1,y0),c=f(x1,y1),d=f(x0,y1);const pts=[];
+        const e=(p,q,P,Q)=>{if((p<L)!==(q<L)){const t=(L-p)/(q-p);pts.push([P[0]+(Q[0]-P[0])*t,P[1]+(Q[1]-P[1])*t]);}};
+        e(a,b,[i*gx,j*gy],[(i+1)*gx,j*gy]);e(b,c,[(i+1)*gx,j*gy],[(i+1)*gx,(j+1)*gy]);e(c,d,[(i+1)*gx,(j+1)*gy],[i*gx,(j+1)*gy]);e(d,a,[i*gx,(j+1)*gy],[i*gx,j*gy]);
+        if(pts.length>=2){ctx.moveTo(pts[0][0],pts[0][1]);ctx.lineTo(pts[1][0],pts[1][1]);}
+      }ctx.stroke();}
+  }
+  function target(ctx,x,y,r,col){ctx.save();ctx.translate(x,y);ctx.fillStyle=col;ctx.strokeStyle=col;ctx.lineWidth=2;
+    ctx.beginPath();ctx.arc(0,0,r,0,7);ctx.stroke();
+    for(let q=0;q<4;q+=2){ctx.beginPath();ctx.moveTo(0,0);ctx.arc(0,0,r,q*Math.PI/2,(q+1)*Math.PI/2);ctx.fill();}ctx.restore();}
+  function draw(c){
+    const ctx=c.getContext('2d'),W=c.width,H=c.height,r=rng(+c.dataset.seed||1),mode=c.dataset.mode;
+    const line=css('--plot-line'),hi=css('--plot-hi'),pt=css('--plot-pt');
+    ctx.fillStyle=css('--plot-bg');ctx.fillRect(0,0,W,H);
+    ctx.font=`${Math.round(W/60)}px "IBM Plex Mono", monospace`;
+    if(mode==='terrain'||mode==='contour'){
+      const f=field(r);const lv=[];for(let i=0;i<16;i++)lv.push(-.2+i*.09);
+      contours(ctx,W,H,f,lv,line,1.2);contours(ctx,W,H,f,lv.filter((_,i)=>i%4===0),pt,1.6);
+      if(mode==='terrain'){
+        ctx.strokeStyle=hi;ctx.lineWidth=1.6;ctx.setLineDash([10,8]);ctx.beginPath();
+        const x0=W*.14,x1=W*.86,rows=7;for(let i=0;i<rows;i++){const y=H*(.16+i*.11);if(i%2){ctx.lineTo(x1,y);ctx.lineTo(x0,y);}else{ctx.lineTo(x0,y);ctx.lineTo(x1,y);}}
+        ctx.stroke();ctx.setLineDash([]);
+        for(let i=0;i<rows;i++)for(let k=0;k<9;k++){ctx.fillStyle=hi;ctx.globalAlpha=.55;ctx.beginPath();ctx.arc(x0+(x1-x0)*k/8,H*(.16+i*.11),2.4,0,7);ctx.fill();}
+        ctx.globalAlpha=1;
+        [[.2,.28,'GCP-01'],[.72,.22,'GCP-02'],[.3,.8,'GCP-03'],[.8,.74,'GCP-04']].forEach(([x,y,l])=>{target(ctx,W*x,H*y,W/80,'#ffffff');ctx.fillStyle='#ffffff';ctx.fillText(l,W*x+W/55,H*y+4);});
+      }else{ctx.fillStyle=pt;ctx.fillText('等高線間距 示意',W*.04,H*.93);}
+    }
+    if(mode==='compare'){
+      const prof=(t,shift)=>H*(.78-.55*t+.06*Math.sin(t*9+shift)+(shift?.10*Math.exp(-Math.pow((t-.42)/.1,2)):0));
+      ctx.strokeStyle=line;ctx.lineWidth=1;for(let i=1;i<6;i++){ctx.beginPath();ctx.moveTo(0,H*i/6);ctx.lineTo(W,H*i/6);ctx.stroke();}
+      const path=(s,col,w)=>{ctx.strokeStyle=col;ctx.lineWidth=w;ctx.beginPath();for(let i=0;i<=120;i++){const t=i/120;const x=W*(.06+.88*t);const y=prof(t,s);i?ctx.lineTo(x,y):ctx.moveTo(x,y);}ctx.stroke();};
+      path(0,pt,2.4);path(1,hi,2.4);
+      const tx=W*(.06+.88*.42),y0=prof(.42,0),y1=prof(.42,1);
+      ctx.strokeStyle='#ffffff';ctx.lineWidth=1.4;ctx.beginPath();ctx.moveTo(tx,y0);ctx.lineTo(tx,y1);ctx.stroke();
+      ctx.fillStyle='#ffffff';ctx.fillText('位移量 Δh',tx+10,(y0+y1)/2+4);
+      ctx.fillStyle=pt;ctx.fillText('— 第一期',W*.68,H*.12);ctx.fillStyle=hi;ctx.fillText('— 第二期',W*.68,H*.2);
+    }
+    if(mode==='grid'){
+      const cols=14,rows=5,pw=W*.8/cols,ph=H*.13;
+      for(let j=0;j<rows;j++)for(let i=0;i<cols;i++){const x=W*.1+i*pw,y=H*.12+j*(ph+H*.04);
+        ctx.fillStyle=line;ctx.globalAlpha=.55;ctx.fillRect(x+2,y,pw-4,ph);ctx.globalAlpha=1;
+        ctx.strokeStyle=pt;ctx.globalAlpha=.35;ctx.lineWidth=1;ctx.strokeRect(x+2,y,pw-4,ph);ctx.globalAlpha=1;}
+      [[3,1],[9,3],[11,0]].forEach(([i,j],n)=>{const x=W*.1+i*pw,y=H*.12+j*(ph+H*.04);ctx.strokeStyle=hi;ctx.lineWidth=3;ctx.strokeRect(x-2,y-4,pw+4,ph+8);ctx.fillStyle=hi;ctx.fillText('#'+(n+1),x,y-10);});
+      ctx.fillStyle=pt;ctx.fillText('異常位置 → 回到模型定位',W*.1,H*.95);
+    }
+    if(mode==='cloud'){
+      const n=5200,base=H*.86,cx=W*.5,bw=W*.5,bh=H*.42,roof=H*.16;
+      for(let i=0;i<n;i++){
+        let x,y,u=r();
+        if(u<.32){x=cx-bw/2+r()*bw;y=base-r()*bh;}                       // facade
+        else if(u<.55){const t=r();x=cx-bw/2-bw*.06+t*(bw*1.12);y=base-bh-roof*(1-Math.abs(t-.5)*2)+ (r()-.5)*4;} // roof line
+        else if(u<.70){const t=r();x=cx-bw/2-bw*.06+t*bw*1.12;const k=r();y=base-bh-roof*(1-Math.abs(t-.5)*2)*k;}   // roof face
+        else{x=r()*W;y=base+(r()-.2)*H*.12;}                             // ground
+        const g=Math.max(0,Math.min(1,(base-y)/(bh+roof)));
+        ctx.fillStyle=g>.82?hi:pt;ctx.globalAlpha=.25+.55*r();ctx.fillRect(x,y,1.8,1.8);
+      }
+      ctx.globalAlpha=1;
+      ctx.fillStyle='#000000';ctx.globalAlpha=.25;
+      for(let k=0;k<4;k++){const wx=cx-bw/2+bw*(.1+k*.22);ctx.fillRect(wx,base-bh*.72,bw*.11,bh*.42);}
+      ctx.globalAlpha=1;
+      target(ctx,W*.12,H*.9,W/90,'#ffffff');target(ctx,W*.88,H*.9,W/90,'#ffffff');
+    }
+  }
+  function all(){document.querySelectorAll('canvas.plot').forEach(draw);}
+  all();
+  if(document.fonts&&document.fonts.ready)document.fonts.ready.then(all);
+  try{matchMedia('(prefers-color-scheme: dark)').addEventListener('change',all);new MutationObserver(all).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});}catch(e){}
+})();
+</script>
+</body>
+</html>
